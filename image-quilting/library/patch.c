@@ -5,6 +5,8 @@
 
 #define CANDIDATE_COUNT 8
 
+#include <stdio.h>
+
 void quilt_patch_from_coords(quilt_image_t* source, quilt_patch_t* patch, int w, int h, int x, int y) {
 	memset(patch, 0, sizeof(quilt_patch_t));
 	
@@ -19,8 +21,8 @@ void quilt_patch_from_coords(quilt_image_t* source, quilt_patch_t* patch, int w,
 
 void quilt_patch_pick(quilt_image_t* source, quilt_image_t* image, quilt_patch_t* patch, int w, int h, int x, int y, int flags) {
 	// the original image quilting paper suggests using a 1/6 size border
-	int border_w = w / 6 + 1;
-	int border_h = h / 6 + 1;
+	const int border_w = w / 6 + 1;
+	const int border_h = h / 6 + 1;
 	
 	// TODO: if not PATCH_USE_XYZ is set, maybe choose a patch at random?
 	
@@ -67,8 +69,12 @@ void quilt_patch_pick(quilt_image_t* source, quilt_image_t* image, quilt_patch_t
 		candidates_y[i] = 0;
 	}
 	
-	for (int candidate_y = 0; candidate_y < source->height; candidate_y += h)
-	for (int candidate_x = 0; candidate_x < source->width; candidate_x += w) {
+	// commenting out the original patch candidate selection logic for now
+	// TODO: figure out what's the best way to do this ??
+	//for (int candidate_y = 0; candidate_y < source->height; candidate_y += h)
+	//for (int candidate_x = 0; candidate_x < source->width; candidate_x += w) {
+	for (int candidate_y = h; candidate_y < source->height - h; candidate_y += h)
+	for (int candidate_x = w; candidate_x < source->width - w; candidate_x += w) {
 		const int source_x = candidate_x - border_w;
 		const int source_y = candidate_y - border_h;
 		const int image_x = x - border_w;
@@ -126,4 +132,81 @@ void quilt_patch_pick(quilt_image_t* source, quilt_image_t* image, quilt_patch_t
 	
 	// okay, we're done here ;33
 	quilt_patch_from_coords(source, patch, w, h, select_x, select_y);
+}
+
+void quilt_patch_quilt(quilt_image_t* source, quilt_image_t* image, quilt_patch_t* patch, int im_x, int im_y, int flags) {
+	// the original image quilting paper suggests using a 1/6 size border
+	const int border_w = patch->width / 6 + 1;
+	const int border_h = patch->height / 6 + 1;
+	
+	int mask_w = border_w + border_w + patch->width;
+	int mask_h = border_h + border_h + patch->height;
+	
+	int mask_size = mask_w * mask_h;
+	
+	// here we'll use three different masks
+	
+	// the copy mask will be used to determine which pixels from our current
+	// patch will be copied into the final image at the end
+	char* copy_mask = malloc(mask_size);
+	memset(copy_mask, 0, mask_size);
+	
+	// the cut mask will be used to determine which pixels we are allowed to cut
+	// for each side
+	char* cut_mask = malloc(mask_size);
+	memset(cut_mask, 0, mask_size);
+	
+	// the cut path will be used to find the path in the cut mask for the cut
+	int* cut_path = malloc(mask_size * sizeof(int));
+	memset(cut_path, 0, mask_size * sizeof(int));
+	
+	
+	flags = 0; // !! testing
+	
+	// next we'll initialize the copy mask. we'll always copy the middle of the
+	// patch, but we'll use the cut logic to determine whether the borders need
+	// to be copied
+	int x_start = flags & PATCH_USE_LEFT ? 0 : border_w;
+	int x_end = flags & PATCH_USE_RIGHT ? mask_w : mask_w - border_w;
+	
+	int y_start = flags & PATCH_USE_TOP ? 0 : border_h;
+	int y_end = flags & PATCH_USE_BOTTOM ? mask_h : mask_h - border_h;
+
+	// TODO: if using push left ... etc, we need to push them!!
+	
+	for (int y = y_start; y < y_end; y++)
+	for (int x = x_start; x < x_end; x++) {
+		const int offset = y * mask_w + x;
+		copy_mask[offset] = 1;
+	}
+	
+	
+	for (int y = 0; y < mask_h; y++)
+	for (int x = 0; x < mask_w; x++) {
+		const int offset = y * mask_w + x;
+		if (!copy_mask[offset]) continue;
+		
+		const int r = quilt_image_sample_r(source, patch->x + x - border_w, patch->y + y - border_h);
+		const int g = quilt_image_sample_g(source, patch->x + x - border_w, patch->y + y - border_h);
+		const int b = quilt_image_sample_b(source, patch->x + x - border_w, patch->y + y - border_h);
+		
+		quilt_image_write_r(image, im_x + x - border_w, im_y + y - border_h, r);
+		quilt_image_write_g(image, im_x + x - border_w, im_y + y - border_h, g);
+		quilt_image_write_b(image, im_x + x - border_w, im_y + y - border_h, b);
+	}
+	
+	
+	
+	
+	/*for (int py = 0; py < 16; py++)
+	for (int px = 0; px < 16; px++) {
+		const int r = quilt_image_sample_r(source, patch->x + px, patch->y + py);
+		const int g = quilt_image_sample_g(source, patch->x + px, patch->y + py);
+		const int b = quilt_image_sample_b(source, patch->x + px, patch->y + py);
+
+		quilt_image_write_r(image, x + px, y + py, r);
+		quilt_image_write_g(image, x + px, y + py, g);
+		quilt_image_write_b(image, x + px, y + py, b);
+	}*/
+	
 }

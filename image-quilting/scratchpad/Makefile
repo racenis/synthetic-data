@@ -1,6 +1,6 @@
 CC = gcc
 #CFLAGS = -Wall -Wextra -O2 -I../library
-CFLAGS = -I../library
+CFLAGS = -I../library -g
 LDFLAGS =
 
 # Source files
