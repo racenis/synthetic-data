@@ -158,10 +158,12 @@ void quilt_patch_quilt(quilt_image_t* source, quilt_image_t* image, quilt_patch_
 	
 	// the cut path will be used to find the path in the cut mask for the cut
 	int* cut_path = malloc(mask_size * sizeof(int));
-	memset(cut_path, 0, mask_size * sizeof(int));
+	memset(cut_path, 0xFF, mask_size * sizeof(int));
+	char* cut_started = malloc(mask_size);
+	memset(cut_started, 0, mask_size);
 	
 	
-	flags = 0; // !! testing
+	
 	
 	// next we'll initialize the copy mask. we'll always copy the middle of the
 	// patch, but we'll use the cut logic to determine whether the borders need
@@ -181,6 +183,236 @@ void quilt_patch_quilt(quilt_image_t* source, quilt_image_t* image, quilt_patch_
 	}
 	
 	
+	// first we'll do a horizontal cut, so we need to initialize the cut mask,
+	// and after that we can start computing the optimal cut
+	
+	if (flags & PATCH_USE_TOP) {
+		int y_from = 0;
+		int y_to = border_h;
+		
+		// TODO: do push if needed
+		
+		for (int y = y_from; y < y_to; y++)
+		for (int x = 0; x < mask_w; x++) {
+			const int offset = y * mask_w + x;
+			cut_mask[offset] = 1;
+		}
+	}
+	
+	if (flags & PATCH_USE_BOTTOM) {
+		int y_from = mask_h - border_h;
+		int y_to = mask_h;
+		
+		// TODO: do push if needed
+		
+		for (int y = y_from; y < y_to; y++)
+		for (int x = 0; x < mask_w; x++) {
+			const int offset = y * mask_w + x;
+			cut_mask[offset] = 1;
+		}
+	}
+	
+	// now we can compute the optimal cut path
+	for (int x = 0; x < mask_w; x++)
+	for (int y = 0; y < mask_h; y++) {
+		const int offset = y * mask_w + x;
+		if (!cut_mask[offset]) continue;
+		
+		const int source_x = patch->x - border_w;
+		const int source_y = patch->y - border_h;
+		const int image_x = im_x - border_w;
+		const int image_y = im_y - border_h;
+		
+		const int s_r = quilt_image_sample_r(source, source_x + x, source_y + y);
+		const int s_g = quilt_image_sample_g(source, source_x + x, source_y + y);
+		const int s_b = quilt_image_sample_b(source, source_x + x, source_y + y);
+		
+		const int i_r = quilt_image_sample_r(image, image_x + x, image_y + y);
+		const int i_g = quilt_image_sample_g(image, image_x + x, image_y + y);
+		const int i_b = quilt_image_sample_b(image, image_x + x, image_y + y);
+		
+		int this_score = 0;
+		this_score += (s_r - i_r) * (s_r - i_r);
+		this_score += (s_g - i_g) * (s_g - i_g);
+		this_score += (s_b - i_b) * (s_b - i_b);
+		
+		if (!cut_started[y]) {
+			cut_path[offset] = this_score;
+			
+			cut_started[y] = 1;
+			continue;
+		}
+		
+		int best_score = INT_MAX;
+		
+		const int top_offset = (y - 1) * mask_w + x - 1;
+		const int mid_offset = y * mask_w + x - 1;
+		const int btm_offset = (y + 1) * mask_w + x - 1;
+		
+		if (y > 0 && cut_mask[top_offset] && cut_path[top_offset] >= 0 && cut_path[top_offset] < best_score) {
+			best_score = cut_path[top_offset];
+		}
+		
+		if (cut_mask[mid_offset] && cut_path[mid_offset] >= 0 && cut_path[mid_offset] < best_score) {
+			best_score = cut_path[mid_offset];
+		}
+		
+		if (y < mask_h - 1 && cut_mask[btm_offset] && cut_path[btm_offset] >= 0 && cut_path[btm_offset] < best_score) {
+			best_score = cut_path[btm_offset];
+		}
+		
+		if (best_score == INT_MAX) {
+			cut_path[offset] = INT_MAX;
+		} else {
+			cut_path[offset] = best_score + this_score;
+		}
+	}
+	
+	// and finally we can write the cut to the copy buffer
+	int last_top = -1;
+	int last_btm = -1;
+	for (int x = mask_w - 1; x >= 0; x--) {
+		int this_top = -1;
+		int this_btm = -1;
+		
+		// find the cut for the top of the patch
+		if (last_top < 0) {
+			for (int y = 0; y < mask_h/2; y++) {
+				const int offset = y * mask_w + x;
+				if (!cut_mask[offset]) continue;
+				
+				if (this_top < 0) {
+					this_top = y;
+					continue;
+				}
+				
+				const int offset_prev = this_top * mask_w + x;
+				if (cut_path[offset_prev] > cut_path[offset]) {
+					this_top = y;
+				}
+			}
+		} else {
+			int best_score = INT_MAX;
+			
+			const int top_offset = (last_top - 1) * mask_w + x;
+			const int mid_offset = last_top * mask_w + x;
+			const int btm_offset = (last_top + 1) * mask_w + x;
+			
+			if (last_top > 0 && cut_mask[top_offset] && cut_path[top_offset] >= 0 && cut_path[top_offset] < best_score) {
+				best_score = cut_path[top_offset];
+				this_top = last_top - 1;
+			}
+			
+			if (cut_mask[mid_offset] && cut_path[mid_offset] >= 0 && cut_path[mid_offset] < best_score) {
+				best_score = cut_path[mid_offset];
+				this_top = last_top;
+			}
+			
+			if (last_top < mask_h - 1 && cut_mask[btm_offset] && cut_path[btm_offset] >= 0 && cut_path[btm_offset] < best_score) {
+				best_score = cut_path[btm_offset];
+				this_top = last_top + 1;
+			}
+			
+			if (best_score == INT_MAX) {
+				this_top = -1;
+			}
+		}
+		
+		// find the cut for the bottom of the patch
+		if (last_btm < 0) {
+			for (int y = mask_h/2; y < mask_h; y++) {
+				const int offset = y * mask_w + x;
+				if (!cut_mask[offset]) continue;
+				
+				if (this_btm < 0) {
+					this_btm = y;
+					continue;
+				}
+				
+				const int offset_prev = this_btm * mask_w + x;
+				if (cut_path[offset_prev] > cut_path[offset]) {
+					this_btm = y;
+				}
+			}
+		} else {
+			int best_score = INT_MAX;
+			
+			const int top_offset = (last_btm - 1) * mask_w + x;
+			const int mid_offset = last_btm * mask_w + x;
+			const int btm_offset = (last_btm + 1) * mask_w + x;
+			
+			if (last_btm > 0 && cut_mask[top_offset] && cut_path[top_offset] >= 0 && cut_path[top_offset] < best_score) {
+				best_score = cut_path[top_offset];
+				this_btm = last_btm - 1;
+			}
+			
+			if (cut_mask[mid_offset] && cut_path[mid_offset] >= 0 && cut_path[mid_offset] < best_score) {
+				best_score = cut_path[mid_offset];
+				this_btm = last_btm;
+			}
+			
+			if (last_btm < mask_h - 1 && cut_mask[btm_offset] && cut_path[btm_offset] >= 0 && cut_path[btm_offset] < best_score) {
+				best_score = cut_path[btm_offset];
+				this_btm = last_btm + 1;
+			}
+			
+			if (best_score == INT_MAX) {
+				this_btm = -1;
+			}
+		}
+		
+		// write the cuts into the copy mask
+		if (this_top >= 0) {
+			for (int y = 0; y < this_top; y++) {
+				const int offset = y * mask_w + x;
+				copy_mask[offset] = 0;
+			}
+			
+			last_top = this_top;
+		}
+		
+		if (this_btm >= 0) {
+			for (int y = this_btm + 1; y < mask_h; y++) {
+				const int offset = y * mask_w + x;
+				copy_mask[offset] = 0;
+			}
+			
+			last_btm = this_btm;
+		}
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		/* HERE WE DO THE BOTTOM CUT */
+		
+		/*for (int y = mask_h/2; y < mask_h; y++) {
+		
+		}*/
+	}
+
+	
+	
+	
+		
+	
+	
+	
+	/* HERE WE DO THE VERTICAL CUT !!!*/
+	
+	
+	// * debug stuff *
+	int r = rand() % 256;
+	int g = rand() % 256;
+	int b = rand() % 256;
+	
+	// finally, we use the copy mask to copy our patch into the image
 	for (int y = 0; y < mask_h; y++)
 	for (int x = 0; x < mask_w; x++) {
 		const int offset = y * mask_w + x;
@@ -194,19 +426,4 @@ void quilt_patch_quilt(quilt_image_t* source, quilt_image_t* image, quilt_patch_
 		quilt_image_write_g(image, im_x + x - border_w, im_y + y - border_h, g);
 		quilt_image_write_b(image, im_x + x - border_w, im_y + y - border_h, b);
 	}
-	
-	
-	
-	
-	/*for (int py = 0; py < 16; py++)
-	for (int px = 0; px < 16; px++) {
-		const int r = quilt_image_sample_r(source, patch->x + px, patch->y + py);
-		const int g = quilt_image_sample_g(source, patch->x + px, patch->y + py);
-		const int b = quilt_image_sample_b(source, patch->x + px, patch->y + py);
-
-		quilt_image_write_r(image, x + px, y + py, r);
-		quilt_image_write_g(image, x + px, y + py, g);
-		quilt_image_write_b(image, x + px, y + py, b);
-	}*/
-	
 }
