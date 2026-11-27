@@ -134,6 +134,19 @@ void quilt_patch_pick(quilt_image_t* source, quilt_image_t* image, quilt_patch_t
 	quilt_patch_from_coords(source, patch, w, h, select_x, select_y);
 }
 
+void quilt_patch_copy(quilt_image_t* source, quilt_image_t* image, quilt_patch_t* patch, int im_x, int im_y, int flags) {
+	for (int py = 0; py < 16; py++)
+		for (int px = 0; px < 16; px++) {
+			const int r = quilt_image_sample_r(source, patch->x + px, patch->y + py);
+			const int g = quilt_image_sample_g(source, patch->x + px, patch->y + py);
+			const int b = quilt_image_sample_b(source, patch->x + px, patch->y + py);
+
+			quilt_image_write_r(image, im_x + px, im_y + py, r);
+			quilt_image_write_g(image, im_x + px, im_y + py, g);
+			quilt_image_write_b(image, im_x + px, im_y + py, b);
+		}
+}
+
 void quilt_patch_quilt(quilt_image_t* source, quilt_image_t* image, quilt_patch_t* patch, int im_x, int im_y, int flags) {
 	// the original image quilting paper suggests using a 1/6 size border
 	const int border_w = patch->width / 6 + 1;

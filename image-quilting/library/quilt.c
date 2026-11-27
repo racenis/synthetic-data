@@ -11,19 +11,54 @@ void quilt_quilt(quilt_image_t* source, quilt_image_t* image) {
 		if (x != 0) flags |= PATCH_USE_LEFT;
 		if (y != 0) flags |= PATCH_USE_TOP;
 		
+		// for tiling textures
+		if (x + 16 >= image->width) flags |= PATCH_USE_RIGHT;
+		if (y + 16 >= image->height) flags |= PATCH_USE_BOTTOM;
+		
 		quilt_patch_pick(source, image, &patch, 16, 16, x, y, flags);
 		
 		quilt_patch_quilt(source, image, &patch, x, y, flags);
 		
-		/*for (int py = 0; py < 16; py++)
-		for (int px = 0; px < 16; px++) {
-			const int r = quilt_image_sample_r(source, patch.x + px, patch.y + py);
-			const int g = quilt_image_sample_g(source, patch.x + px, patch.y + py);
-			const int b = quilt_image_sample_b(source, patch.x + px, patch.y + py);
-
-			quilt_image_write_r(image, x + px, y + py, r);
-			quilt_image_write_g(image, x + px, y + py, g);
-			quilt_image_write_b(image, x + px, y + py, b);
-		}*/
+		// for tiling textures
+		quilt_patch_t copy;
+			
+		copy.width = patch.width;
+		copy.height = patch.height;
+		
+		copy.x = x;
+		copy.y = y;
+		
+		if (x == 0) {
+			quilt_patch_copy(image, image, &copy, image->width, y, 0);
+		}
+		
+		if (y == 0) {
+			quilt_patch_copy(image, image, &copy, x, image->height, 0);
+		}
+		
+		if (x == 0 && y == 0) {
+			quilt_patch_copy(image, image, &copy, image->width, image->height, 0);
+		}
+		
+		if (x + 16 >= image->width) {
+			copy.x = image->width;
+			copy.y = y;
+			
+			quilt_patch_copy(image, image, &copy, 0, y, 0);
+		}
+		
+		if (x + 16 >= image->height) {
+			copy.x = x;
+			copy.y = image->height;
+			
+			quilt_patch_copy(image, image, &copy, x, 0, 0);
+		}
+		
+		if (x + 16 >= image->width && x + 16 >= image->height) {
+			copy.x = image->width;
+			copy.y = image->height;
+			
+			quilt_patch_copy(image, image, &copy, 0, 0, 0);
+		}
 	}
 }
