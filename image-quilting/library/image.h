@@ -10,8 +10,16 @@ typedef struct {
 	int* b;
 } quilt_image_t;
 
+enum {
+	QUILT_ROTATE_90 = 1,
+	QUILT_ROTATE_180 = 2,
+	QUILT_ROTATE_270 = 4,
+	QUILT_ROTATE_FLIP_VERTICAL = 8,
+	QUILT_ROTATE_FLIP_HORIZONTAL = 16,
+};
+
 void quilt_image_from_pixels(quilt_image_t* image, const unsigned char* pixels, int width, int height);
-void quilt_image_copy(quilt_image_t* source, quilt_image_t* dest);
+void quilt_image_copy(quilt_image_t* source, quilt_image_t* dest, int flags);
 void quilt_image_init(quilt_image_t* image, int width, int height, int r, int g, int b);
 
 void quilt_image_clear(quilt_image_t* image);

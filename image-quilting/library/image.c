@@ -28,15 +28,106 @@ void quilt_image_from_pixels(quilt_image_t* image, const unsigned char* pixels, 
 	}
 }
 
-void quilt_image_copy(quilt_image_t* source, quilt_image_t* image) {
+void quilt_image_copy(quilt_image_t* source, quilt_image_t* image, int flags) {
 	init_image(image, source->width, source->height);
 	
-	int pixel_count = (source->width + source->width) * (source->height + source->height);
-	for (int i = 0; i < pixel_count; i++) {
-		image->r[i] = source->r[i];
-		image->g[i] = source->g[i];
-		image->b[i] = source->b[i];
+	if (!flags) {
+		int pixel_count = (source->width + source->width) * (source->height + source->height);
+		for (int i = 0; i < pixel_count; i++) {
+			image->r[i] = source->r[i];
+			image->g[i] = source->g[i];
+			image->b[i] = source->b[i];
+		}
+		return;
 	}
+	
+	// TODO: assert that width == height
+	
+	if (flags & QUILT_ROTATE_90) {
+		for (int y = 0; y < source->height; y++)
+		for (int x = 0; x < source->width; x++) {
+			int flipped_x = x;
+			int flipped_y = y;
+			
+			if (flags & QUILT_ROTATE_FLIP_VERTICAL) {
+				flipped_x = source->width - 1 - flipped_x;
+			}
+			
+			if (flags & QUILT_ROTATE_FLIP_HORIZONTAL) {
+				flipped_y = source->height - 1 - flipped_y;
+			}
+			
+			int sample_x = flipped_y;
+			int sample_y = source->height - 1 - flipped_x;
+			
+			const int r = quilt_image_sample_r(source, sample_x, sample_y);
+			const int g = quilt_image_sample_g(source, sample_x, sample_y);
+			const int b = quilt_image_sample_b(source, sample_x, sample_y);
+			
+			quilt_image_write_r(image, x, y, r);
+			quilt_image_write_g(image, x, y, g);
+			quilt_image_write_b(image, x, y, b);
+		}
+		
+		return;
+	} else if (flags & QUILT_ROTATE_180) {
+		for (int y = 0; y < source->height; y++)
+		for (int x = 0; x < source->width; x++) {
+			int flipped_x = x;
+			int flipped_y = y;
+			
+			if (flags & QUILT_ROTATE_FLIP_VERTICAL) {
+				flipped_x = source->width - 1 - flipped_x;
+			}
+			
+			if (flags & QUILT_ROTATE_FLIP_HORIZONTAL) {
+				flipped_y = source->height - 1 - flipped_y;
+			}
+			
+			int sample_x = source->width - 1 - flipped_x;
+			int sample_y = source->height - 1 - flipped_y;
+		
+			const int r = quilt_image_sample_r(source, sample_x, sample_y);
+			const int g = quilt_image_sample_g(source, sample_x, sample_y);
+			const int b = quilt_image_sample_b(source, sample_x, sample_y);
+			
+			quilt_image_write_r(image, x, y, r);
+			quilt_image_write_g(image, x, y, g);
+			quilt_image_write_b(image, x, y, b);
+		}
+		
+		return;
+	} else if (flags & QUILT_ROTATE_270) {
+		for (int y = 0; y < source->height; y++)
+		for (int x = 0; x < source->width; x++) {
+			int flipped_x = x;
+			int flipped_y = y;
+			
+			if (flags & QUILT_ROTATE_FLIP_VERTICAL) {
+				flipped_x = source->width - 1 - flipped_x;
+			}
+			
+			if (flags & QUILT_ROTATE_FLIP_HORIZONTAL) {
+				flipped_y = source->height - 1 - flipped_y;
+			}
+			
+			int sample_x = source->width - 1 - flipped_y;
+			int sample_y = flipped_x;
+			
+			const int r = quilt_image_sample_r(source, sample_x, sample_y);
+			const int g = quilt_image_sample_g(source, sample_x, sample_y);
+			const int b = quilt_image_sample_b(source, sample_x, sample_y);
+			
+			quilt_image_write_r(image, x, y, r);
+			quilt_image_write_g(image, x, y, g);
+			quilt_image_write_b(image, x, y, b);
+		}
+		
+		return;
+	}
+	
+	// unreachable
+	abort();
 }
 
 void quilt_image_init(quilt_image_t* image, int width, int height, int r, int g, int b) {

@@ -25,6 +25,9 @@ void quilt_patch_pick(quilt_image_t* source, quilt_image_t* image, quilt_patch_t
 	const int border_h = h / 6 + 1;
 	
 	// TODO: if not PATCH_USE_XYZ is set, maybe choose a patch at random?
+	/*if (!(flags & (PATCH_USE_TOP | PATCH_USE_BOTTOM | PATCH_USE_LEFT | PATCH_USE_RIGHT))) {
+		quilt_patch_from_coords(source, patch, w, h, 32, 32);
+	}*/
 	
 	// to make similarity comparison simpler, we'll first generate a mask to
 	// determine which pixels in the patch should contribute to the similarity
@@ -620,4 +623,158 @@ void quilt_patch_quilt(quilt_image_t* source, quilt_image_t* image, quilt_patch_
 	free(cut_mask);
 	free(cut_path);
 	free(cut_started);
+}
+
+void quilt_patch_merge(quilt_image_t* image, quilt_patch_t* p, quilt_patch_t* q, int im_x, int im_y, int flags) {
+	// TODO: assert patches being same size
+	const int mask_w = p->width;
+	const int mask_h = p->height;
+	
+	const int mask_size = mask_h * mask_h;
+
+	char* copy_mask = malloc(mask_size);
+	memset(copy_mask, 0, mask_size);
+	
+	int cut_x = 1; int cut_y = 1;
+	int delta_x = 1; int delta_y = 1;
+	
+	if (flags & PATCH_BEGIN_TOP_RIGHT) {
+		cut_y = 0;
+		cut_x = mask_w - 2;
+		delta_x = -1;
+	} else if (flags & PATCH_BEGIN_BOTTOM_LEFT) {
+		cut_y = mask_h - 1;
+		delta_y = -1;
+	} else if (flags & PATCH_BEGIN_BOTTOM_RIGHT) {
+		cut_x = mask_w - 2;
+		cut_y = mask_h - 2;
+		delta_x = -1;
+		delta_y = -1;
+	} else if (!(flags & PATCH_BEGIN_TOP_LEFT)) {
+		// TODO: error out
+	}
+
+	for (;;) {
+		int best_score = -1;
+		
+		int best_x = cut_x;
+		int best_y = cut_y;
+		
+		int next_x = cut_x + delta_x;
+		int next_y = cut_y;
+		
+		if (next_x >= 0 && next_x < 16 && next_y >= 0 && next_y < 16) {
+			const int p_r = quilt_image_sample_r(p->source, p->x + next_x, p->y + next_y);
+			const int p_g = quilt_image_sample_g(p->source, p->x + next_x, p->y + next_y);
+			const int p_b = quilt_image_sample_b(p->source, p->x + next_x, p->y + next_y);
+			
+			const int q_r = quilt_image_sample_r(q->source, q->x + next_x, q->y + next_y);
+			const int q_g = quilt_image_sample_g(q->source, q->x + next_x, q->y + next_y);
+			const int q_b = quilt_image_sample_b(q->source, q->x + next_x, q->y + next_y);
+			
+			int this_score = 0;
+			this_score += (p_r - q_r) * (p_r - q_r);
+			this_score += (p_g - q_g) * (p_g - q_g);
+			this_score += (p_b - q_b) * (p_b - q_b);
+			
+			if (best_score < 0 || this_score < best_score) {
+				best_x = next_x;
+				best_y = next_y;
+				
+				best_score = this_score;
+			}
+		}
+		
+		next_x = cut_x;
+		next_y = cut_y + delta_y;
+		
+		if (next_x >= 0 && next_x < 16 && next_y >= 0 && next_y < 16) {
+			const int p_r = quilt_image_sample_r(p->source, p->x + next_x, p->y + next_y);
+			const int p_g = quilt_image_sample_g(p->source, p->x + next_x, p->y + next_y);
+			const int p_b = quilt_image_sample_b(p->source, p->x + next_x, p->y + next_y);
+			
+			const int q_r = quilt_image_sample_r(q->source, q->x + next_x, q->y + next_y);
+			const int q_g = quilt_image_sample_g(q->source, q->x + next_x, q->y + next_y);
+			const int q_b = quilt_image_sample_b(q->source, q->x + next_x, q->y + next_y);
+			
+			int this_score = 0;
+			this_score += (p_r - q_r) * (p_r - q_r);
+			this_score += (p_g - q_g) * (p_g - q_g);
+			this_score += (p_b - q_b) * (p_b - q_b);
+			
+			if (best_score < 0 || this_score < best_score) {
+				best_x = next_x;
+				best_y = next_y;
+				
+				best_score = this_score;
+			}
+		}
+		
+		next_x = cut_x + delta_x;
+		next_y = cut_y + delta_y;
+		
+		if (next_x >= 0 && next_x < 16 && next_y >= 0 && next_y < 16) {
+			const int p_r = quilt_image_sample_r(p->source, p->x + next_x, p->y + next_y);
+			const int p_g = quilt_image_sample_g(p->source, p->x + next_x, p->y + next_y);
+			const int p_b = quilt_image_sample_b(p->source, p->x + next_x, p->y + next_y);
+			
+			const int q_r = quilt_image_sample_r(q->source, q->x + next_x, q->y + next_y);
+			const int q_g = quilt_image_sample_g(q->source, q->x + next_x, q->y + next_y);
+			const int q_b = quilt_image_sample_b(q->source, q->x + next_x, q->y + next_y);
+			
+			int this_score = 0;
+			this_score += (p_r - q_r) * (p_r - q_r);
+			this_score += (p_g - q_g) * (p_g - q_g);
+			this_score += (p_b - q_b) * (p_b - q_b);
+			
+			if (best_score < 0 || this_score < best_score) {
+				best_x = next_x;
+				best_y = next_y;
+				
+				best_score = this_score;
+			}
+		}
+		
+		if (best_score < 0) break;
+		
+		cut_x = best_x;
+		cut_y = best_y;
+		
+		const int offset = cut_y * mask_w + cut_x;
+		copy_mask[offset] = 1;
+		
+		if (flags & PATCH_BEGIN_TOP_LEFT || flags & PATCH_BEGIN_BOTTOM_LEFT) {
+			for (int x = 0; x < cut_x; x++) {
+				const int offset = cut_y * mask_w + x;
+				copy_mask[offset] = 1;
+			}
+		} else {
+			for (int x = cut_x; x < mask_w; x++) {
+				const int offset = cut_y * mask_w + x;
+				copy_mask[offset] = 1;
+			}
+		}
+	}
+	
+	for (int y = 0; y < mask_h; y++)
+	for (int x = 0; x < mask_w; x++) {
+		const int offset = y * mask_w + x;
+		if (!copy_mask[offset]) {
+			const int r = quilt_image_sample_r(p->source, p->x + x, p->y + y);
+			const int g = quilt_image_sample_g(p->source, p->x + x, p->y + y);
+			const int b = quilt_image_sample_b(p->source, p->x + x, p->y + y);
+			
+			quilt_image_write_r(image, im_x + x, im_y + y, r);
+			quilt_image_write_g(image, im_x + x, im_y + y, g);
+			quilt_image_write_b(image, im_x + x, im_y + y, b);
+		} else {
+			const int r = quilt_image_sample_r(q->source, q->x + x, q->y + y);
+			const int g = quilt_image_sample_g(q->source, q->x + x, q->y + y);
+			const int b = quilt_image_sample_b(q->source, q->x + x, q->y + y);
+			
+			quilt_image_write_r(image, im_x + x, im_y + y, r);
+			quilt_image_write_g(image, im_x + x, im_y + y, g);
+			quilt_image_write_b(image, im_x + x, im_y + y, b);
+		}
+	}
 }
